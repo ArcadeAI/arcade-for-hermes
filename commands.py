@@ -111,9 +111,10 @@ class Commands:
                  *[f"  done: {d}" for d in plan["done"]],
                  *[f"  problem: {p}" for p in plan["problems"]],
                  *[f"  warning: {w}" for w in plan.get("warnings", [])],
+                 *[f"  next: {n}" for n in plan.get("next", [])],
                  f"  apps: {', '.join(plan['apps'])}"]
         if plan.get("gateways"):
-            lines.append(f"Tools come from Arcade's gateway ({', '.join(plan['gateways'])}); every role uses your one sign-in.")
+            lines.append(f"Tools come from Arcade's gateway ({', '.join(plan['gateways'])}); each role signs in once with the `next:` commands above.")
         else:
             lines.append("Next: /arcade connect gives you one sign-in link per role and app.")
         lines.append(f"Restart the Hermes gateway so the new profiles load. Then `hermes kanban --board {plan['slug']} daemon` starts the work.")

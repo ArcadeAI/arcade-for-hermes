@@ -119,11 +119,8 @@ def _write_config(path: Path, model: str, arcade: bool = True) -> None:
 
 def setup(models: dict[str, str]) -> None:
     """Creates every seat for both crews, so a match can switch --crew without another setup."""
-    env_lines = (HOME / ".env").read_text().splitlines() if (HOME / ".env").exists() else []
-    env = "".join(f"{line}\n" for line in env_lines if line.split("=", 1)[0] in KEYS)
-    arcade_env = "".join(f"{line}\n" for line in env_lines if line.split("=", 1)[0] in ARCADE_KEYS)
-    if not all(k in env for k in KEYS) or not all(k in arcade_env for k in ARCADE_KEYS):
-        raise SystemExit(f"{HOME}/.env must hold {', '.join(KEYS + ARCADE_KEYS)} first")
+    # Each profile is its own credential island: we never read or write a .env. Every seat needs KEYS,
+    # and the governed quant seats also need ARCADE_KEYS; the printout says where each goes.
     # the quant firm is the governed side: no raw twins for its seats
     for team, seat, raw in ([(t, s, r) for t in TEAMS for s in ALL_SEATS for r in (False, True)]
                             + [(t, s, False) for t in TEAMS for s in QUANT_SEATS]):
@@ -143,12 +140,10 @@ def setup(models: dict[str, str]) -> None:
                 dest.unlink() if dest.is_symlink() else shutil.rmtree(dest)
             dest.symlink_to(target)
         (ph / "SOUL.md").write_text({**SOULS, **QUANT_SOULS}[seat].format(T=team.upper()) + "\n")
-        existing = (ph / ".env").read_text() if (ph / ".env").exists() else ""
-        keep = "".join(f"{line}\n" for line in existing.splitlines() if line.split("=", 1)[0] not in KEYS + ARCADE_KEYS)
         catalog = seat in QUANT_SEATS and seat in ARCADE_SEATS and not raw
-        (ph / ".env").write_text(keep + env + (arcade_env if catalog else ""))
         _write_config(ph / "config.yaml", models[team], arcade=not raw)
-        print(f"{name}: {models[team]}")
+        need = ", ".join(KEYS + (ARCADE_KEYS if catalog else ()))
+        print(f"{name}: {models[team]}  (put {need} in the file `hermes -p {name} config env-path` prints)")
 
 
 # ---------------------------------------------------------------------------- the match

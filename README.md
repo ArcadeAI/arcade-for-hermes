@@ -69,8 +69,9 @@ Templates (`/arcade templates` lists them):
 Founding checks each app against the 90 apps on Arcade's official gateway
 (`data/arcade_gateway_apps.json`, read 2026-11-08 with `Arcade_ListApps`) and warns about the rest.
 A spec with `gateway: own` runs on a project gateway you deployed, which can serve any toolkit,
-your own included. Every role profile gets the lead's gateway entries and is linked to the lead's
-sign-in, so one sign-in runs the company.
+your own included. Every role profile gets the lead's gateway entries (a URL and an auth mode, no secret).
+Hermes profiles are separate credential islands, so each role signs in itself: founding prints
+`hermes -p <profile> mcp login <server>` for every role and gateway.
 
 ### The dial: from yolo to strict
 
@@ -130,7 +131,9 @@ hermes plugins install advanced-delegation --enable
 Then:
 
 1. Put `ARCADE_API_KEY` in the `.env` of **every profile that will act**: the main profile and each
-   role profile (`hermes config env-path` prints the path for the current profile). The plugin
+   role profile (`hermes -p <profile> config env-path` prints the path). Role profiles that founding
+   creates start as `hermes profile create --clone` copies of the main one; the plugin itself never
+   reads or writes a `.env`. The plugin
    reads it through Hermes's secret scope, so a routed subagent reads its own profile's key.
 2. Enable the plugin in every role profile too. Hermes keeps one plugin set and one tool registry
    per profile, so a subagent routed to `cio` only sees `arcade_*` if `cio` has the plugin enabled:

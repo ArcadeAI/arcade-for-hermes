@@ -4,8 +4,9 @@ a file, or shell history: you type it into a hidden prompt.
 
     ! python3 ~/arcade-for-hermes/scripts/set_arcade_secret.py DAYTONA_API_KEY
 
-The Arcade project is the one whose ARCADE_API_KEY sits in HERMES_HOME/.env (default
-~/.hermes-arcade-spike). Prints the HTTP status and nothing else from the request or the response.
+The Arcade project is the one whose ARCADE_API_KEY is in the environment (for example
+`op run -- python3 set_arcade_secret.py NAME`); without it you are asked for the key in a hidden prompt.
+No .env or other file is read. Prints the HTTP status and nothing else from the request or the response.
 """
 
 from __future__ import annotations
@@ -17,15 +18,13 @@ import re
 import sys
 import urllib.error
 import urllib.request
-from pathlib import Path
 
 
 def arcade_key() -> str:
-    home = Path(os.environ.get("HERMES_HOME") or Path.home() / ".hermes-arcade-spike").expanduser()
-    for line in (home / ".env").read_text().splitlines():
-        if line.startswith("ARCADE_API_KEY="):
-            return line.split("=", 1)[1].strip().strip('"').strip("'")
-    raise SystemExit(f"no ARCADE_API_KEY in {home / '.env'}")
+    key = os.environ.get("ARCADE_API_KEY", "").strip() or getpass.getpass("ARCADE_API_KEY (hidden): ").strip()
+    if not key:
+        raise SystemExit("no ARCADE_API_KEY; nothing sent")
+    return key
 
 
 def main() -> None:

@@ -190,7 +190,8 @@ def test_found_writes_the_company_and_the_dial_moves_it(tmp_path, fake_hermes):
     assert policy.principal("support") == "me@example.com"          # carried over from the old policy
     support = home / "profiles" / "loud-tees-support"
     assert "support agent of Loud Tees" in (support / "SOUL.md").read_text()
-    assert (support / ".env").read_text() == "ARCADE_API_KEY=k-test\n"                   # only the keys it needs
+    assert not (support / ".env").exists()                    # profiles are credential islands: no .env written
+    assert "profile create loud-tees-support --clone" in (home / "calls.log").read_text()   # Hermes copies, we don't
     assert (support / "plugins" / "arcade-for-hermes").is_symlink()
     calls = (home / "calls.log").read_text()
     assert "kanban --board loud-tees create Answer the inbox" in calls and "cron create 0 10 * * *" in calls
@@ -231,7 +232,7 @@ def test_only_arcade_gateways_are_carried_into_role_profiles():
     assert set(fd.gateway_servers(cfg)) == {"arcade", "desk"}
 
 
-def test_found_gives_every_role_the_leads_gateway_and_sign_in(tmp_path, fake_hermes):
+def test_found_gives_every_role_the_leads_gateway_and_its_own_sign_in(tmp_path, fake_hermes):
     home = tmp_path / "home"
     (home / "mcp-tokens").mkdir(parents=True)
     for f in ("arcade.json", "arcade.client.json", "arcade.meta.json", "arcadeish.json"):
@@ -241,9 +242,8 @@ def test_found_gives_every_role_the_leads_gateway_and_sign_in(tmp_path, fake_her
     assert not plan["problems"] and not plan["warnings"]
     eng = home / "profiles" / "kitecat-labs-engineer"
     assert load_yaml(eng / "config.yaml")["mcp_servers"]["arcade"] == {"url": "https://api.arcade.dev/mcp/arcade", "auth": "oauth"}
-    linked = sorted(p.name for p in (eng / "mcp-tokens").iterdir())
-    assert linked == ["arcade.client.json", "arcade.json", "arcade.meta.json"]          # not arcadeish.json
-    assert all((eng / "mcp-tokens" / n).is_symlink() for n in linked)
+    assert not (eng / "mcp-tokens").exists()                       # no shared token store between profiles
+    assert "hermes -p kitecat-labs-engineer mcp login arcade" in plan["next"]
     # a kanban worker is its own process: it must read the company's policy and write where the Floor reads
     settings = load_yaml(eng / "config.yaml")["plugins"]["entries"]["arcade-for-hermes"]["settings"]
     assert settings["policy_path"] == str(home / "arcade" / "policy.yaml")
