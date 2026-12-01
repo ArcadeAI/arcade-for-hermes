@@ -6,13 +6,16 @@ verifier URL with a ``flow_id``. The verifier decides which ``user_id`` that flo
 ``next_uri`` where the app's own sign-in continues. Arcade does not say which principal a flow was
 started for, so this verifier shows the policy's roles and lets the founder pick the badge they are
 consenting for. It binds to localhost by default, runs only while ``/arcade connect`` is active (a
-TTL), and keeps a list of what it confirmed.
+TTL), and keeps a list of what it confirmed. Confirming needs a random per-run token in the path,
+which only the page this verifier served knows, and every request must carry a Host this verifier
+serves, so another site or a rebound DNS name cannot confirm a flow.
 """
 
 from __future__ import annotations
 
 import html
 import logging
+import secrets
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -38,6 +41,13 @@ class Verifier:
         self.started_at: Optional[float] = None
         self.confirmations: list[dict[str, Any]] = []
         self.errors: list[str] = []
+        self.token = ""
+
+    def _allowed_hosts(self) -> set[str]:
+        hosts = {"127.0.0.1", "localhost", "::1", self.host.strip("[]").lower()}
+        if self._public_url:
+            hosts.add((urlparse(self._public_url).hostname or "").lower())
+        return hosts - {""}
 
     # ------------------------------------------------------------------ lifecycle
     @property
@@ -64,6 +74,7 @@ class Verifier:
                 def do_GET(self):
                     verifier._handle(self)
 
+            self.token = secrets.token_urlsafe(16)      # new per run: an old or guessed link cannot confirm
             self._server = ThreadingHTTPServer((self.host, self.port), Handler)
             self._server.daemon_threads = True
             self._thread = threading.Thread(target=self._server.serve_forever, name="arcade-verifier", daemon=True)
@@ -89,12 +100,18 @@ class Verifier:
 
     # ------------------------------------------------------------------ requests
     def _handle(self, req: BaseHTTPRequestHandler) -> None:
+        host = urlparse("//" + (req.headers.get("Host") or "")).hostname or ""
+        if host.lower() not in self._allowed_hosts():
+            return self._page(req, 421, "Wrong host", "<p>This verifier does not serve that host name.</p>")
         parsed = urlparse(req.path)
         qs = {k: v[0] for k, v in parse_qs(parsed.query).items() if v}
         flow_id = qs.get("flow_id", "").strip()
         role = qs.get("role", "").strip()
         user_id = qs.get("user_id", "").strip()
-        if parsed.path.rstrip("/") == "/confirm" and flow_id and (role or user_id):
+        if parsed.path.rstrip("/").startswith("/confirm"):
+            if not self.token or not secrets.compare_digest(parsed.path.rstrip("/"), f"/confirm/{self.token}"):
+                return self._page(req, 403, "Link expired", "<p>Open the consent link from <code>/arcade connect</code> again.</p>")
+        if parsed.path.rstrip("/") == f"/confirm/{self.token}" and flow_id and (role or user_id):
             principal = self.principals.get(role) or (user_id if user_id in self.principals.values() else "")
             if not principal:
                 return self._page(req, 400, "Unknown role", f"<p>{html.escape(role or user_id)} is not a role in the policy.</p>")
@@ -114,7 +131,7 @@ class Verifier:
             return self._page(req, 200, "Confirmed", f"<p>Confirmed {html.escape(principal)}. You can close this tab.</p>")
         if flow_id:
             buttons = "".join(
-                f'<p><a class="btn" href="/confirm?flow_id={quote(flow_id)}&role={quote(r)}">I am consenting as <b>{html.escape(r)}</b> ({html.escape(p)})</a></p>'
+                f'<p><a class="btn" href="/confirm/{self.token}?flow_id={quote(flow_id)}&role={quote(r)}">I am consenting as <b>{html.escape(r)}</b> ({html.escape(p)})</a></p>'
                 for r, p in self.principals.items())
             return self._page(req, 200, "Which badge is this for?",
                               "<p>Arcade for Hermes: pick the role whose sign-in you are completing. "

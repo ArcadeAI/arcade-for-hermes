@@ -94,6 +94,9 @@ class Runtime:
         self._cron_check = cron_check
         self._receipts: Optional[ReceiptStore] = None
         self.verifier_host = (verifier_host or "").strip() or "127.0.0.1"
+        if self.verifier_host.strip("[]").lower() not in ("127.0.0.1", "localhost", "::1"):
+            logger.warning("arcade-for-hermes: verifier_host is %s, not loopback; the consent verifier will be "
+                           "reachable from other machines on that network", self.verifier_host)
         try:
             self.verifier_port = int(verifier_port) if str(verifier_port).strip() else 8765
         except (TypeError, ValueError):
