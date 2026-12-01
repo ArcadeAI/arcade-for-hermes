@@ -12,7 +12,7 @@ from arcade_for_hermes.commands import Commands
 from arcade_for_hermes.policy import Policy
 from arcade_for_hermes.runtime import Runtime
 
-BOWSER = Path(__file__).resolve().parents[1] / "examples" / "bowser" / "policy.yaml"
+BOWSER = Path(__file__).resolve().parent / "fixtures" / "bowser_policy.yaml"
 ME = "founder@example.com"
 
 

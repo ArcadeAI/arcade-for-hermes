@@ -16,7 +16,7 @@ from arcade_for_hermes.policy import Policy
 from arcade_for_hermes.runtime import Runtime
 from arcade_for_hermes.handlers import Handlers
 
-BOWSER = Path(__file__).resolve().parents[1] / "examples" / "bowser" / "policy.yaml"
+BOWSER = Path(__file__).resolve().parent / "fixtures" / "bowser_policy.yaml"
 
 
 class FakeTools:

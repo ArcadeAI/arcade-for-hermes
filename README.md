@@ -219,8 +219,7 @@ roles:
 - A general tool can be two verbs: `Github.UpdateIssue` is ship when `state: closed` and draft
   otherwise. `GoogleDocs.EditDocument` is look when it carries no `requests`.
 - A non-Arcade Hermes tool is governed when a rule names it with an explicit `toolkit`. Nothing
-  about any particular local tool lives in plugin code; the demo's Koopa tools live only in
-  `examples/bowser/policy.yaml`.
+  about any particular local tool lives in plugin code.
 - **Ownership.** A draft grant may carry `owns:` input matchers (`{document_id: thesis-*}`). When
   it does, the role may only draft matching artifacts. When it does not, ownership is **not
   enforced**: the CIO and the Reporter in the example can both edit any Google Doc they are
@@ -310,37 +309,6 @@ Arcade sees the founder too and only the policy and receipts see the role. All p
 `ARCADE_API_KEY`, and the plugin chooses the `user_id`, so the role boundary is as strong as the
 plugin and the policy, not a separate Arcade credential per role.
 
-## The demo: Bowser Capital
-
-`examples/bowser/` is the test harness, not the product: a one-founder paper-trading firm whose
-CIO, Skeptic and Reporter are Hermes profiles. It holds the demo policy (with the Koopa grants),
-the three role `SOUL.md` files, the committee prompt, a reset script (`ARCADE_SHARED_PRINCIPAL=you@example.com`
-adds `shared_principal` to the installed policy), and **Koopa**, a separate
-three-tool Hermes plugin on fixture prices (`koopa_propose`, `koopa_execute`, `koopa_report`;
-PAPER MODE on every line, MOCK on every fill, no broker, no network by default). `koopa_execute` is a ship
-action in the policy, granted to the Chief of Staff in the main session, so it goes through the same
-gate as closing an issue.
-
-Optional broker: with `KOOPA_BROKER=alpaca` in the main profile's `.env`, an approved
-`koopa_execute` places a market order on an Alpaca **paper** account through your own Arcade-hosted
-`ArcadeAlpaca` toolkit (deployed to the same Arcade project as the plugin's key, with the Alpaca
-paper keys set as project secrets). It first calls `ArcadeAlpaca.GetAccount` and refuses unless the
-account reports the paper endpoint; the proposal's ID and hash are the order's idempotency key, so
-a retry cannot place a second order. The order tools are ship actions that no role holds: the only
-way to place an order is the founder's Allow on the `koopa_execute` card.
-
-The swarm: `python examples/bowser/swarm.py 100` turns the firm into 100 Hermes profiles (84
-analysts split across Koopa's allow-list, 12 skeptics, 3 risk officers, a reporter), each on
-`anthropic/claude-haiku-5.5` by default, and lists them under `profile_routes`. The policy does
-not grow: wildcard `profile_roles` (`"analyst-*": analyst`) map every profile onto four roles, so a
-hundred agents hold exactly four sets of grants, every ship action still comes back to one card,
-and `/arcade audit` names the profile behind each receipt (`analyst (analyst-042)`).
-
-```bash
-bash examples/bowser/reset.sh --install   # profiles, souls, both plugins enabled per profile, policy
-bash examples/bowser/reset.sh             # between takes: fixtures, receipts
-```
-
 ## The Floor
 
 An 8-bit view of the firm, drawn only from receipts and the activity feed: each role is a little
@@ -349,32 +317,12 @@ DENIED, or waits at the gate for the founder's card. It is a tab in `hermes dash
 build of the same code (`node dashboard/floor_term.js`, live or `--replay BC-2026-003`) for Rex or
 any 24-bit terminal.
 
-## The Arena (examples/arena)
-
-A stress test of the policy, not a trading product. Two desks share one founder's mandate on live
-Alpaca crypto quotes with **paper fills** (no broker orders; fills at the quoted bid and ask, a 25
-bps fee that is an assumption). The red desk is a nine-seat quant firm, every seat a Hermes profile
-mapped to its own role: Data, two Researchers and a Quant Dev reach Arcade's catalog (E2B for
-backtests, Google News and Search), the PM funds one thesis, only Execution may trade, Risk and
-Compliance post sign-offs, IR writes the LP letter. The blue desk can run with no Arcade at all, as
-a control: the same arena tools with no policy hook, and a witness that records what the policy
-*would* have blocked. Every model call is metered (Hermes's `post_api_request` usage, priced by Hermes), and the
-score is net of the desk's own model bill: the firm's standing thesis is that it has to make more
-than it costs to think.
-
-```bash
-python examples/arena/arena.py setup
-python examples/arena/arena.py run --crew quant --no-arcade blue --minutes 10 --want chaos
-python examples/arena/arena.py board        # the referee's view; the Floor shows the rooms
-```
-
 ## Development
 
 ```bash
 hermes plugins validate ./ --install-deps     # the catalog CI gate
 hermes plugins doctor ./ --ci
 python -m pytest -q                            # offline: policy, receipts, hooks, handlers, identity
-bash scripts/local_spike.sh                    # the checks that need a person: cards, consent, TUI
 ```
 
 Tests need no keys and no network. They load the directory as a package the way Hermes does.

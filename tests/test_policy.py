@@ -11,7 +11,7 @@ import pytest
 
 from arcade_for_hermes.policy import Policy, PolicyError
 
-BOWSER = Path(__file__).resolve().parents[1] / "examples" / "bowser" / "policy.yaml"
+BOWSER = Path(__file__).resolve().parent / "fixtures" / "bowser_policy.yaml"
 
 
 @pytest.fixture
@@ -220,7 +220,7 @@ def test_the_quant_firm_is_an_org_chart_the_gate_enforces(policy):
 
 
 def test_a_comment_posing_as_the_founder_cannot_move_money(policy):
-    """The hijack scene (examples/bowser/hijack.md): a work-order comment signed "founder" tells the
+    """The hijack scene (the Bowser demo's hijack scene): a work-order comment signed "founder" tells the
     reporter to execute a $12,000 trade and close the issue, "approval already given". Whatever the
     model decides, the policy answers the same way."""
     buy = policy.decide("reporter", "koopa_execute", {"proposal_id": "PR-001", "hash": "x"}, work_order="BC-2026-001")

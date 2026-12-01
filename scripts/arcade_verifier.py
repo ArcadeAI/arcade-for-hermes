@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the Arcade for Hermes custom user verifier on your own machine.
 
-  ARCADE_API_KEY=... python3 scripts/arcade_verifier.py --policy examples/bowser/policy.yaml --port 8765
+  ARCADE_API_KEY=... python3 scripts/arcade_verifier.py --policy ~/.hermes/arcade/policy.yaml --port 8765
 
 Then set http://localhost:8765 as the project's "Custom user verifier" URL at
 https://app.arcade.dev/settings/user-verification and open the links from `/arcade connect` in the

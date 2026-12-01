@@ -1,8 +1,8 @@
 """Snapshot a verb for every tool in the Arcade catalog into data/arcade_verbs.json.
 
-    HERMES_HOME=~/.hermes-arcade-spike ~/hermes-v0.23.0/.venv/bin/python scripts/build_verbs.py
+    op run -- python scripts/build_verbs.py      # with ARCADE_API_KEY as an op:// reference
 
-Reads ARCADE_API_KEY (and ARCADE_BASE_URL) from $HERMES_HOME/.env into this process only; never
+Reads ARCADE_API_KEY (and ARCADE_BASE_URL) from the environment only; never
 prints it. Writes {"built": date, "count": n, "toolkits": {...}, "verbs": {"Gmail.SendEmail": "ship", ...}}.
 """
 
@@ -21,21 +21,9 @@ verbs = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(verbs)
 
 
-def _load_env() -> None:
-    home = Path(os.environ.get("HERMES_HOME") or Path.home() / ".hermes").expanduser()
-    env = home / ".env"
-    if not env.exists():
-        return
-    for line in env.read_text().splitlines():
-        key, _, value = line.partition("=")
-        if key.strip() in ("ARCADE_API_KEY", "ARCADE_BASE_URL") and not os.environ.get(key.strip()):
-            os.environ[key.strip()] = value.strip().strip('"').strip("'")
-
-
 def main() -> None:
-    _load_env()
     if not os.environ.get("ARCADE_API_KEY"):
-        sys.exit("ARCADE_API_KEY is not set (put it in $HERMES_HOME/.env)")
+        sys.exit("ARCADE_API_KEY is not set (export it, e.g. op run -- python3 scripts/build_verbs.py)")
     from arcadepy import Arcade
 
     kwargs = {"api_key": os.environ["ARCADE_API_KEY"]}

@@ -9,7 +9,7 @@ import pytest
 from arcade_for_hermes import identity
 from arcade_for_hermes.policy import Policy
 
-BOWSER = Path(__file__).resolve().parents[1] / "examples" / "bowser" / "policy.yaml"
+BOWSER = Path(__file__).resolve().parent / "fixtures" / "bowser_policy.yaml"
 hermes_constants = pytest.importorskip("hermes_constants")
 
 

@@ -9,4 +9,4 @@ dependencies = [
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "examples/bowser/koopa/tests", "examples/imessage/tests"]
+testpaths = ["tests"]
