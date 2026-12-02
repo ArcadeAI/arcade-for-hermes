@@ -94,18 +94,21 @@ class Runtime:
         self._cron_check = cron_check
         self._receipts: Optional[ReceiptStore] = None
         self.verifier_host = (verifier_host or "").strip() or "127.0.0.1"
-        if self.verifier_host.strip("[]").lower() not in ("127.0.0.1", "localhost", "::1"):
-            logger.warning("arcade-for-hermes: verifier_host is %s, not loopback; the consent verifier will be "
-                           "reachable from other machines on that network", self.verifier_host)
+        if self.verifier_host.lower() not in ("127.0.0.1", "localhost"):
+            logger.warning("arcade-for-hermes: verifier_host is %s, not loopback; the consent verifier will refuse to "
+                           "start. Run scripts/arcade_verifier.py on the machine with the browser", self.verifier_host)
         try:
             self.verifier_port = int(verifier_port) if str(verifier_port).strip() else 8765
         except (TypeError, ValueError):
             self.verifier_port = 8765
         self.verifier_public_url = (verifier_public_url or "").strip()
+        if self.verifier_public_url:
+            logger.warning("arcade-for-hermes: verifier_public_url is no longer supported; the consent verifier will "
+                           "refuse to start until it is removed")
         self._verifier = None
 
     def verifier(self, policy: Policy, client_factory: Callable[[], Any]):
-        """The process-wide custom user verifier for Arcade consent flows, created on first use."""
+        """The process-wide custom user verifier for per-role principals (experimental), created on first use."""
         from .verifier import Verifier
 
         principals = {role: policy.principal(role) for role in policy.roles}

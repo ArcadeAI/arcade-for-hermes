@@ -45,12 +45,8 @@ config_schema:
   verifier_host:
     type: str
     default: "127.0.0.1"
-    description: "Bind address of the custom user verifier that /arcade connect starts (Arcade projects set to 'Custom user verifier')."
+    description: "Bind address of the experimental custom user verifier for per-role principals (/arcade verifier start). Loopback only: any other address is refused."
   verifier_port:
     type: int
     default: 8765
     description: "Port of the custom user verifier."
-  verifier_public_url:
-    type: str
-    default: ""
-    description: "URL Arcade should redirect to when it differs from http://<host>:<port> (a tunnel, for example)."

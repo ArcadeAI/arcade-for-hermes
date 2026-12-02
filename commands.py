@@ -19,7 +19,7 @@ USAGE = ("Usage: /arcade status | /arcade audit [work_order] | /arcade connect [
          " | /arcade halt [reason] | /arcade resume | /arcade templates | /arcade found <template|draft> [setting]"
          " | /arcade mode [yolo|founder|roles|strict]\n"
          "status: roles, grants, limits, connection and bypass warnings. audit: receipts, newest first. "
-         "connect: sign-in links for every role and toolkit (starts the custom user verifier). verifier: its state. "
+         "connect: sign-in links for every role and toolkit. verifier: the experimental custom user verifier for per-role principals (start it yourself). "
          "halt: the kill switch, every draft and ship is denied except exits. resume: turns it off. "
          "templates: starter companies. found: start one (policy, a profile per role, the board). "
          "mode: show or move the dial, from yolo (no cards; receipts, limits, kill switch) to strict.")
@@ -173,7 +173,11 @@ class Commands:
         lines.append(f"ARCADE_API_KEY: {'present' if key_present() else 'MISSING'} for this profile (value never shown)")
         if policy.shared_principal:
             lines.append(f"WARNING: shared_principal is set: every role acts as {policy.shared_principal}. The policy and receipts "
-                         "still separate roles, but Arcade sees one user. Remove it for per-role principals (needs your own OAuth apps).")
+                         "still separate roles, but Arcade sees one user. Per-role principals are experimental (your own OAuth apps "
+                         "and a local verifier).")
+        else:
+            lines.append("NOTE: per-role principals are experimental: they need your own OAuth apps and the local custom user "
+                         "verifier (/arcade verifier start). `shared_principal` in the policy is the simpler setup.")
         lines.append("")
         halted = self.runtime.halt.state()
         if halted:
@@ -287,15 +291,17 @@ class Commands:
         if policy.shared_principal:
             lines = [f"Connect {policy.shared_principal} (shared_principal: one browser consent per app, all roles use it):"]
         else:
-            lines = ["Connect each role's Arcade principal (one browser consent per role per app):"]
+            lines = ["Connect each role's Arcade principal (one browser consent per role per app). Per-role principals are "
+                     "EXPERIMENTAL: they need your own OAuth apps and a custom user verifier on this machine. The simpler setup "
+                     "is `shared_principal: <your Arcade account>` in the policy, which needs neither."]
             verifier = self.runtime.verifier(policy, get_client)
-            try:
-                vurl = verifier.start()
-                lines.append(f"Custom user verifier running at {vurl} for {verifier.seconds_left() // 60} min. If the Arcade project is set to "
-                             "'Custom user verifier', that URL must be its verifier URL (app.arcade.dev, Settings, User verification) and the "
-                             "browser must reach it; when Hermes runs elsewhere, run scripts/arcade_verifier.py on the laptop instead.")
-            except OSError as exc:
-                lines.append(f"Custom user verifier not started ({exc}); if the project needs one, run scripts/arcade_verifier.py.")
+            if verifier.running:
+                lines.append(f"Custom user verifier running at {verifier.url} for {verifier.seconds_left() // 60} min. On its page, "
+                             "pick a role only for a link you opened yourself from this list.")
+            else:
+                lines.append("Custom user verifier is NOT running and no longer starts by itself. If the Arcade project is set to "
+                             "'Custom user verifier', run /arcade verifier start first (15 min, loopback only), or run "
+                             "scripts/arcade_verifier.py on the laptop when Hermes runs elsewhere.")
         links = 0
         seen: set[tuple[str, str]] = set()
         for role in policy.roles:
@@ -338,10 +344,12 @@ class Commands:
             return "Verifier stopped."
         if action == "start":
             try:
-                return f"Verifier running at {verifier.start()} for {verifier.seconds_left() // 60} min."
-            except OSError as exc:
+                return (f"Verifier running at {verifier.start()} for {verifier.seconds_left() // 60} min (experimental, loopback "
+                        "only). That URL must be the project's Custom user verifier URL (app.arcade.dev, Settings, User "
+                        "verification). On its page, pick a role only for a link you opened yourself from /arcade connect.")
+            except (OSError, ValueError) as exc:
                 return f"Verifier could not start: {exc}"
-        state = f"running at {verifier.url}, {verifier.seconds_left()}s left" if verifier.running else "not running (/arcade connect or /arcade verifier start)"
+        state = f"running at {verifier.url}, {verifier.seconds_left()}s left" if verifier.running else "not running (/arcade verifier start)"
         done = ", ".join(c["user_id"] for c in verifier.confirmations) or "none"
         errs = "; ".join(verifier.errors[-3:]) or "none"
         return f"Verifier: {state}. Confirmed: {done}. Errors: {errs}."
