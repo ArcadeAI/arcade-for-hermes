@@ -52,7 +52,21 @@ def _auth_from_error(exc: BaseException) -> Optional[dict[str, Any]]:
     return None
 
 
-def _authorization_required(base: dict[str, Any], toolkit: Optional[str], principal: Optional[str], auth: dict[str, Any]) -> str:
+PER_ROLE_CONNECT = ("Per-role principals: a sign-in can only be finished from a link that /arcade connect prints in the "
+                    "founder's own session, so no link is given here. Ask the human to run `/arcade verifier start` and then "
+                    "`/arcade connect {target}`, and to tell you when it is done.")
+
+
+def _authorization_required(base: dict[str, Any], toolkit: Optional[str], principal: Optional[str], auth: dict[str, Any],
+                            per_role: bool = False) -> str:
+    if per_role:
+        # The consent link is useless outside the verifier's own start link, and one that leaks lets someone
+        # else finish the app sign-in. The agent never sees it.
+        auth = {k: v for k, v in auth.items() if k != "url"}
+        return _dumps({**base, **auth, "status": "authorization_required", "arcade_status": auth.get("status"),
+                       "instructions": (f"{base.get('tool')} needs consent for principal {principal} (a new app or more scopes "
+                                        f"on {toolkit}). " + PER_ROLE_CONNECT.format(target=base.get("tool") or toolkit or "") +
+                                        " Then call arcade_execute again with the same input. No grant is escalated automatically.")})
     return _dumps({**base, **auth, "status": "authorization_required", "arcade_status": auth.get("status"),
                    "instructions": (f"{base.get('tool')} needs consent for principal {principal} (a new app or more "
                                     f"scopes on {toolkit}). Show this url to the human; if it is missing, call "
@@ -220,8 +234,12 @@ class Handlers:
                                          outcome=resp.status)
             out = {"status": resp.status, "toolkit": toolkit, "tool": tool, "principal": ctx.principal,
                    "url": resp.url, "authorization_id": resp.id}
+            if not policy.shared_principal:
+                out.pop("url")              # per-role: never, whatever the status
             if resp.status == "completed":
                 out["instructions"] = f"{toolkit} is already connected for {ctx.principal}."
+            elif not policy.shared_principal:
+                out["instructions"] = PER_ROLE_CONNECT.format(target=tool)
             else:
                 out["instructions"] = (f"Show this link to the human. It connects {toolkit} for principal {ctx.principal} only "
                                        "(each role connects separately). After consent, retry the original call.")
@@ -271,12 +289,12 @@ class Handlers:
             except Exception as exc:
                 auth = _auth_from_error(exc)
                 if auth:
-                    return _authorization_required(base, decision.toolkit, acting.principal, auth)
+                    return _authorization_required(base, decision.toolkit, acting.principal, auth, per_role=not policy.shared_principal)
                 return _dumps({**base, **describe_error(exc)})
             output = getattr(resp, "output", None)
             auth = _auth_payload(getattr(output, "authorization", None)) if output is not None else None
             if auth:
-                return _authorization_required(base, decision.toolkit, acting.principal, auth)
+                return _authorization_required(base, decision.toolkit, acting.principal, auth, per_role=not policy.shared_principal)
             error = getattr(output, "error", None) if output is not None else None
             if error is not None:
                 return _dumps({**base, "error": getattr(error, "message", str(error)), "kind": getattr(error, "kind", None),

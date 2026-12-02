@@ -106,8 +106,10 @@ def test_execute_surfaces_authorization_required_without_escalating(world):
     who["role"] = "cio"
     fake.execute_auth = SimpleNamespace(status="pending", url="https://accounts.example/consent", id="a1", provider_id="google", scopes=None)
     out = json.loads(h.execute({"tool": "GoogleDocs.GetDocumentById", "input": {"document_id": "d"}}))
-    assert out["status"] == "authorization_required" and out["url"].startswith("https://")
-    assert out["principal"] == "bowser/cio"
+    assert out["status"] == "authorization_required" and out["principal"] == "bowser/cio"
+    # Per-role principals: the agent is told to send the human to /arcade connect, and never sees the consent link.
+    assert "url" not in out and "accounts.example" not in json.dumps(out)
+    assert "/arcade connect GoogleDocs.GetDocumentById" in out["instructions"] and "/arcade verifier start" in out["instructions"]
 
 
 class FakeStatusError(Exception):
@@ -121,7 +123,7 @@ class FakeStatusError(Exception):
                                        "provider_id": "arcade-github", "status": "pending"}}
 
 
-def test_execute_maps_403_tool_authorization_required_to_a_link(world):
+def test_execute_maps_403_tool_authorization_required_without_the_link(world):
     runtime, gov, h, who, fake = world
     who["role"] = "cio"
 
@@ -130,16 +132,18 @@ def test_execute_maps_403_tool_authorization_required_to_a_link(world):
 
     fake.execute = raise_auth
     out = json.loads(h.execute({"tool": "Github.ListIssues", "input": {"owner": "bowser", "repo": "capital"}}))
-    assert out["status"] == "authorization_required" and out["url"] == "https://cloud.arcade.dev/a/abc"
+    assert out["status"] == "authorization_required" and "url" not in out and "cloud.arcade.dev" not in json.dumps(out)
     assert out["arcade_status"] == "pending" and out["principal"] == "bowser/cio" and "error" not in out
+    assert "/arcade connect Github.ListIssues" in out["instructions"]
 
 
-def test_authorize_returns_link_for_the_role_principal(world):
+def test_authorize_for_a_role_principal_points_at_arcade_connect(world):
     runtime, gov, h, who, fake = world
     who["role"] = "reporter"
     fake.auth_status = "pending"
     out = json.loads(h.authorize({"toolkit": "google_docs"}))
-    assert out["status"] == "pending" and out["url"] and out["principal"] == "bowser/reporter"
+    assert out["status"] == "pending" and out["principal"] == "bowser/reporter"
+    assert "url" not in out and "/arcade connect GoogleDocs.WhoAmI" in out["instructions"]
     assert fake.calls[-1] == ("authorize", "GoogleDocs.WhoAmI", "bowser/reporter")
     (r,) = runtime.receipts.read()
     assert r["decision"] == "auth_link" and "url" not in r
@@ -175,4 +179,40 @@ def test_authorization_required_names_the_tool_to_authorize(world):
     gov.issue_ticket(Policy.action_key("cio", "GoogleDocs.GetDocumentById", {"document_id": "d"}, None))
     out = json.loads(handlers.execute({"tool": "GoogleDocs.GetDocumentById", "input": {"document_id": "d"}}))
     assert out["status"] == "authorization_required"
-    assert "tool='GoogleDocs.GetDocumentById'" in out["instructions"]
+    # The tool, not just its toolkit: another tool on the same toolkit can already be connected.
+    assert "/arcade connect GoogleDocs.GetDocumentById" in out["instructions"]
+
+
+@pytest.fixture
+def shared_world(tmp_path, monkeypatch):
+    """The same firm with shared_principal: Arcade's own verifier does the check, so links are safe to show."""
+    path = tmp_path / "policy.yaml"
+    path.write_text(BOWSER.read_text() + "\nshared_principal: founder@example.com\n")
+    runtime = Runtime(policy_path=str(path), receipts_path=str(tmp_path / "r.jsonl"))
+    policy = runtime.policies.get()
+    fake = SimpleNamespace(tools=FakeTools())
+    monkeypatch.setattr(tools_mod, "resolve_role", lambda _p: RoleContext("cio", "cio", policy.principal("cio"), "/tmp/h"))
+    monkeypatch.setattr(hooks_mod, "resolve_role", lambda _p: RoleContext("cio", "cio", policy.principal("cio"), "/tmp/h"))
+    monkeypatch.setattr(tools_mod, "get_client", lambda: fake)
+    monkeypatch.setattr(tools_mod, "key_present", lambda: True)
+    return runtime, fake.tools
+
+
+def test_a_completed_authorization_never_carries_a_link_per_role(world, monkeypatch):
+    runtime, gov, h, who, fake = world
+    who["role"] = "reporter"
+    monkeypatch.setattr(fake, "authorize", lambda *, tool_name, user_id: SimpleNamespace(
+        status="completed", url="https://cloud.arcade.dev/a/leftover", id="ar_9"))
+    out = json.loads(h.authorize({"toolkit": "google_docs"}))
+    assert out["status"] == "completed" and "url" not in out and "cloud.arcade.dev" not in json.dumps(out)
+
+
+def test_with_a_shared_principal_the_agent_still_gets_the_link(shared_world):
+    runtime, fake = shared_world
+    h = Handlers(runtime, Governor(runtime))
+    fake.auth_status = "pending"
+    out = json.loads(h.authorize({"toolkit": "google_docs"}))
+    assert out["status"] == "pending" and out["url"] and out["principal"] == "founder@example.com"
+    fake.execute_auth = SimpleNamespace(status="pending", url="https://accounts.example/consent", id="a1", provider_id="google", scopes=None)
+    out = json.loads(h.execute({"tool": "GoogleDocs.GetDocumentById", "input": {"document_id": "d"}}))
+    assert out["status"] == "authorization_required" and out["url"] == "https://accounts.example/consent"

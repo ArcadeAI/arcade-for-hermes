@@ -15,7 +15,7 @@ from .runtime import Runtime
 
 logger = logging.getLogger(__name__)
 
-USAGE = ("Usage: /arcade status | /arcade audit [work_order] | /arcade connect [toolkit] | /arcade verifier [status|start|stop]"
+USAGE = ("Usage: /arcade status | /arcade audit [work_order] | /arcade connect [toolkit|Tool.Name] | /arcade verifier [status|start|stop]"
          " | /arcade halt [reason] | /arcade resume | /arcade templates | /arcade found <template|draft> [setting]"
          " | /arcade mode [yolo|founder|roles|strict]\n"
          "status: roles, grants, limits, connection and bypass warnings. audit: receipts, newest first. "
@@ -60,7 +60,7 @@ class Commands:
             if verb == "audit":
                 return self.audit(rest[0] if rest else None)
             if verb == "connect":
-                return self.connect(rest[0].lower() if rest else None)
+                return self.connect(rest[0] if rest else None)
             if verb == "verifier":
                 return self.verifier(rest[0].lower() if rest else "status")
             if verb == "halt":
@@ -280,6 +280,15 @@ class Commands:
             return f"Policy unavailable: {exc}"
         if self.runtime.in_cron():
             return f"{NEEDS_HUMAN}: connecting apps needs a person in a browser; run /arcade connect from an interactive session."
+        # A toolkit (`github`) connects its connect tool; a tool name (`Github.CreateIssue`) connects that tool, for when
+        # it needs scopes the connect tool did not ask for.
+        only_tool = toolkit.strip() if toolkit and "." in toolkit else None
+        if only_tool:
+            toolkit = policy.toolkit_of(only_tool)
+            if not toolkit:
+                return f"{only_tool} is not a tool of any toolkit the policy declares ({policy.arcade_toolkits})"
+        elif toolkit:
+            toolkit = toolkit.strip().lower()
         toolkits = [toolkit] if toolkit else policy.arcade_toolkits
         unknown = [t for t in toolkits if t not in policy.arcade_toolkits]
         if unknown:
@@ -296,19 +305,21 @@ class Commands:
                      "is `shared_principal: <your Arcade account>` in the policy, which needs neither."]
             verifier = self.runtime.verifier(policy, get_client)
             if verifier.running:
-                lines.append(f"Custom user verifier running at {verifier.url} for {verifier.seconds_left() // 60} min. On its page, "
-                             "pick a role only for a link you opened yourself from this list.")
+                lines.append(f"Custom user verifier running at {verifier.url} for {verifier.seconds_left() // 60} min. Open each link "
+                             "below in the browser on this machine: it goes through the verifier first, so the sign-in can only be "
+                             "finished in that browser. Do not share these links.")
             else:
-                lines.append("Custom user verifier is NOT running and no longer starts by itself. If the Arcade project is set to "
-                             "'Custom user verifier', run /arcade verifier start first (15 min, loopback only), or run "
-                             "scripts/arcade_verifier.py on the laptop when Hermes runs elsewhere.")
+                verifier = None
+                lines.append("Custom user verifier is NOT running, so no links are given: a per-role sign-in can only be finished "
+                             "through it. Run /arcade verifier start (15 min, loopback only), then /arcade connect again. When Hermes "
+                             "runs on another machine, run scripts/arcade_verifier.py on the laptop instead; it prints its own links.")
         links = 0
         seen: set[tuple[str, str]] = set()
         for role in policy.roles:
             for tk in toolkits:
                 if not policy.grants_for(role, tk):
                     continue
-                tool = policy.connect.get(tk)
+                tool = only_tool or policy.connect.get(tk)
                 principal = policy.principal(role)
                 if (principal, tk) in seen:
                     continue
@@ -323,9 +334,19 @@ class Commands:
                     continue
                 if resp.status == "completed":
                     lines.append(f"  {role} / {tk}: connected ({principal})")
-                else:
+                elif policy.shared_principal:
                     links += 1
                     lines.append(f"  {role} / {tk}: {resp.status}, open as {principal}: {resp.url}")
+                elif verifier is None:
+                    lines.append(f"  {role} / {tk}: {resp.status} (start the verifier for a link)")
+                else:
+                    try:
+                        link = verifier.start_link(role, resp.url)
+                    except ValueError as exc:
+                        lines.append(f"  {role} / {tk}: {resp.status}, no link ({exc})")
+                    else:
+                        links += 1
+                        lines.append(f"  {role} / {tk}: {resp.status}, open as {principal}: {link}")
                 self.runtime.receipts.append(role=role, principal=principal, tool=tool, toolkit=tk, verb="connect",
                                              decision="connected" if resp.status == "completed" else "auth_link",
                                              outcome=resp.status)
@@ -346,7 +367,7 @@ class Commands:
             try:
                 return (f"Verifier running at {verifier.start()} for {verifier.seconds_left() // 60} min (experimental, loopback "
                         "only). That URL must be the project's Custom user verifier URL (app.arcade.dev, Settings, User "
-                        "verification). On its page, pick a role only for a link you opened yourself from /arcade connect.")
+                        "verification). Now run /arcade connect: its links start each sign-in through the verifier.")
             except (OSError, ValueError) as exc:
                 return f"Verifier could not start: {exc}"
         state = f"running at {verifier.url}, {verifier.seconds_left()}s left" if verifier.running else "not running (/arcade verifier start)"

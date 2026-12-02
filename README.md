@@ -158,19 +158,26 @@ Then:
      per-role principals need **your own OAuth app credentials** in the Arcade project for each
      provider (Connections, OAuth providers), plus the project's **User verification** set to
      **Custom user verifier** pointing at `http://127.0.0.1:8765`. Start that verifier yourself with
-     `/arcade verifier start` before opening the links; it runs for 15 minutes, binds to loopback
-     only (`verifier_host`, `verifier_port`), and never starts by itself. After the app's sign-in,
-     Arcade sends you to the verifier, you pick the role you consented as, and Arcade finishes. If
+     `/arcade verifier start`, then run `/arcade connect`; it runs for 15 minutes, binds to loopback
+     only (`verifier_host`, `verifier_port`), and never starts by itself. In this mode
+     `/arcade connect` prints links that begin with the verifier's own address. Opening one marks
+     that browser as having started the role's sign-in and then goes on to Arcade; after the app's
+     sign-in Arcade sends you back, and the verifier finishes only for a role that browser started.
+     The plugin's tools do not return Arcade's consent link to the agent in this mode: it asks you
+     to run `/arcade connect`. If
      Hermes runs on another machine, run `scripts/arcade_verifier.py` on the laptop with the
-     browser; there is no tunnel mode.
+     browser; it prints its own links, and there is no tunnel mode.
 
-     Why experimental: the verifier has no sign-in of its own, so it cannot tell that the flow in
-     front of it is one your browser started. Another site cannot confirm a flow or read the page,
-     but someone who holds one of your consent links could finish the app sign-in with their own
-     account and send you to the verifier's page for that flow. Pick a role only for a link you
-     opened yourself from `/arcade connect`, moments ago, and keep consent links private. Any
-     program on the same machine can also reach a loopback port, so do not run it on a machine you
-     share. It has not had a security review.
+     Why experimental: Arcade expects a verifier to know who you are from a signed-in session, and
+     this one has no accounts, so it builds a short-lived session (a cookie) from the link you open.
+     Another site cannot confirm a sign-in. Another program on the machine cannot either just by
+     talking to the port. A consent link that someone else finished with their own account is
+     refused unless your browser has a sign-in for that same role under way and you press the
+     button anyway. What is left: cookies ignore ports, so a server on another loopback port that
+     your browser visits during a sign-in gets the cookie and can finish a flow of its owner's
+     choosing for that role. Do not run it on a machine you share, keep the links private, and
+     finish or restart sign-ins you abandon. It has not had a security review and has not been
+     tested against a live Arcade project.
 6. `/arcade connect` prints the sign-in links: one per role per app with per-role principals
    (four roles and two apps is eight), one per app with a shared principal. Re-run it after
    consenting; it is safe to repeat. GitHub's app only reaches private repos it is installed on

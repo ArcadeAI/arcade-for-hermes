@@ -3,10 +3,12 @@
 
   ARCADE_API_KEY=... python3 scripts/arcade_verifier.py --policy ~/.hermes/arcade/policy.yaml --port 8765
 
-Then set http://localhost:8765 as the project's "Custom user verifier" URL at
-https://app.arcade.dev/settings/user-verification and open the links from `/arcade connect` in the
-same browser. Each link sends you here with a flow id; pick the role you are consenting as, and
-Arcade continues to the app's sign-in. Pick a role only for a link you opened yourself. It binds to
+Use this when Hermes runs on another machine: the verifier has to run where the browser is. Set
+http://127.0.0.1:8765 as the project's "Custom user verifier" URL at
+https://app.arcade.dev/settings/user-verification first. The script asks Arcade for each role's
+consent link and prints a local link for each one that is not connected yet. Open those links in
+the browser on this machine: each goes through the verifier, so the sign-in can only be finished in
+that browser. Links from `/arcade connect` on the other machine will not work here. It binds to
 loopback only. Ctrl-C stops it. Requires: pip install arcadepy
 """
 
@@ -56,7 +58,23 @@ def main() -> int:
         print(f"verifier could not start: {exc}", file=sys.stderr)
         return 2
     print(f"Verifier running at {url} for {args.minutes} minutes. Roles: {', '.join(principals)}")
-    print("Set this URL as the Custom user verifier in Arcade settings, then open your /arcade connect links.")
+    print("That URL must be the Custom user verifier in Arcade settings. Open these in the browser on this machine:")
+    links = 0
+    for role in policy.roles:
+        for toolkit in policy.arcade_toolkits:
+            tool = policy.connect.get(toolkit)
+            if not tool or not policy.grants_for(role, toolkit):
+                continue
+            try:
+                resp = client.tools.authorize(tool_name=tool, user_id=policy.principal(role))
+                if resp.status == "completed":
+                    print(f"  {role} / {toolkit}: connected")
+                    continue
+                print(f"  {role} / {toolkit}: {verifier.start_link(role, resp.url)}")
+                links += 1
+            except Exception as exc:
+                print(f"  {role} / {toolkit}: no link ({type(exc).__name__}: {exc})")
+    print(f"{links} link(s) to open. Do not share them.")
     printed = 0
     try:
         while verifier.running:
