@@ -146,19 +146,31 @@ Then:
    session's role.
 5. Pick an identity mode. Arcade checks that the person who clicks a consent link is the user the
    flow was started for:
-   - **Per-role principals** (`bowser/cio`, the default). Arcade's own OAuth apps for GitHub and
-     Google only accept the Arcade account signed into the browser, and Arcade's docs say flows on
-     those default apps "always fall back to the Arcade user verifier, even if you have a custom
-     verifier route configured". So per-role principals need **your own OAuth app credentials** in
-     the Arcade project for each provider (Connections, OAuth providers), plus the project's
-     **User verification** set to **Custom user verifier** pointing at `http://127.0.0.1:8765`.
-     `/arcade connect` starts that verifier (`verifier_host`, `verifier_port`,
-     `verifier_public_url` change it). After the app's sign-in, Arcade sends you to the verifier, you
-     pick the role you consented as, and Arcade finishes. If Hermes runs on another machine, run
-     `scripts/arcade_verifier.py` on the laptop with the browser.
-   - **One shared principal** (no OAuth apps of your own). Add `shared_principal: you@example.com`
-     (your Arcade account) to the policy. Every role acts as you in Arcade; grants, approvals and
-     receipts still separate the roles, and `/arcade status` warns that Arcade sees one user.
+   - **One shared principal** (recommended; no OAuth apps of your own). Add
+     `shared_principal: you@example.com` (your Arcade account) to the policy. Every role acts as you
+     in Arcade; grants, approvals and receipts still separate the roles, and `/arcade status` says
+     that Arcade sees one user. Arcade's own user verifier does the check, and nothing extra runs on
+     your machine.
+   - **Per-role principals** (`bowser/cio`; **experimental**). This is what a policy without
+     `shared_principal` gets. Arcade's own OAuth apps for GitHub and Google only accept the Arcade
+     account signed into the browser, and Arcade's docs say flows on those default apps "always fall
+     back to the Arcade user verifier, even if you have a custom verifier route configured". So
+     per-role principals need **your own OAuth app credentials** in the Arcade project for each
+     provider (Connections, OAuth providers), plus the project's **User verification** set to
+     **Custom user verifier** pointing at `http://127.0.0.1:8765`. Start that verifier yourself with
+     `/arcade verifier start` before opening the links; it runs for 15 minutes, binds to loopback
+     only (`verifier_host`, `verifier_port`), and never starts by itself. After the app's sign-in,
+     Arcade sends you to the verifier, you pick the role you consented as, and Arcade finishes. If
+     Hermes runs on another machine, run `scripts/arcade_verifier.py` on the laptop with the
+     browser; there is no tunnel mode.
+
+     Why experimental: the verifier has no sign-in of its own, so it cannot tell that the flow in
+     front of it is one your browser started. Another site cannot confirm a flow or read the page,
+     but someone who holds one of your consent links could finish the app sign-in with their own
+     account and send you to the verifier's page for that flow. Pick a role only for a link you
+     opened yourself from `/arcade connect`, moments ago, and keep consent links private. Any
+     program on the same machine can also reach a loopback port, so do not run it on a machine you
+     share. It has not had a security review.
 6. `/arcade connect` prints the sign-in links: one per role per app with per-role principals
    (four roles and two apps is eight), one per app with a shared principal. Re-run it after
    consenting; it is safe to repeat. GitHub's app only reaches private repos it is installed on
