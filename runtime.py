@@ -35,6 +35,18 @@ def launch_home() -> Path:
         return Path(os.environ.get("HERMES_HOME") or Path.home() / ".hermes")
 
 
+def active_home() -> Path:
+    """The Hermes home of the profile this call runs for, resolved per call. In a gateway serving several
+    profiles, a profile without explicit settings uses its own arcade/policy.yaml and its own data folder,
+    never the launch profile's. Firm-wide sharing is explicit: found.py writes policy_path/receipts_path."""
+    try:
+        from hermes_constants import get_hermes_home
+
+        return Path(get_hermes_home())
+    except Exception:
+        return launch_home()
+
+
 class PolicyProvider:
     """Loads the policy from the first path that exists and reloads it when the file changes."""
 
@@ -49,7 +61,7 @@ class PolicyProvider:
         paths: list[Path] = []
         if self._configured:
             paths.append(Path(os.path.expanduser(self._configured)))
-        paths.append(launch_home() / "arcade" / "policy.yaml")
+        paths.append(active_home() / "arcade" / "policy.yaml")
         paths.append(BUNDLED_EXAMPLE)
         return paths
 
@@ -120,7 +132,7 @@ class Runtime:
     def receipts_path(self) -> Path:
         if self._receipts_path:
             return Path(os.path.expanduser(self._receipts_path))
-        return launch_home() / "plugin-data" / PLUGIN_ID / "receipts.jsonl"
+        return active_home() / "plugin-data" / PLUGIN_ID / "receipts.jsonl"
 
     @property
     def receipts(self) -> ReceiptStore:
