@@ -135,13 +135,20 @@ def _write_routes(home: Path, company: Mapping[str, Any]) -> None:
         yaml.dump(data, fh)
 
 
+def _norm_soul(text: str) -> str:
+    """Our own normalization (line endings, BOM, surrounding whitespace), so we import nothing private."""
+    return text.replace("\r\n", "\n").replace("\r", "\n").lstrip("\ufeff").strip()
+
+
 def _is_stock_soul(text: str) -> bool:
     """True for the SOUL.md Hermes seeds into a new home (today's default or an older template)."""
+    if not _norm_soul(text):
+        return True
     try:
-        from hermes_cli.default_soul import DEFAULT_SOUL_MD, _normalize_soul, is_legacy_template_soul  # type: ignore
+        from hermes_cli.default_soul import DEFAULT_SOUL_MD, is_legacy_template_soul  # type: ignore
     except Exception:
-        return not text.strip()
-    return not text.strip() or _normalize_soul(text) == _normalize_soul(DEFAULT_SOUL_MD) or is_legacy_template_soul(text)
+        return False
+    return _norm_soul(text) == _norm_soul(DEFAULT_SOUL_MD) or is_legacy_template_soul(text)
 
 
 def _read_config(home: Path) -> dict[str, Any]:
